@@ -584,10 +584,11 @@ async function createSubmenuItems(parentName, entries) {
     try {
         var parentId;
         if (editorChoiceEditId) {
+            // Обновляем только имя родителя — text/link не трогаем
             var upd = await fetch(api.update + editorChoiceEditId, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ letter: parentName, text: '', link: '' })
+                body: JSON.stringify({ letter: parentName })
             });
             var updData = await upd.json();
             if (updData && updData.success === false) {
@@ -617,7 +618,7 @@ async function createSubmenuItems(parentName, entries) {
                 await fetch(api.update + entry.childId, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ letter: entry.value, text: '', link: '' })
+                    body: JSON.stringify({ letter: entry.value })
                 });
                 keptIds.push(entry.childId);
             } else {

@@ -123,7 +123,7 @@ def api_menu_items(page_type):
     table = _menu_table(page_type)
     conn = get_db()
     items = conn.execute(
-        f"SELECT id, letter, text, link FROM {table} ORDER BY sort_order"
+        f"SELECT id, letter, text, link, parent_id, sort_order FROM {table} ORDER BY sort_order, id"
     ).fetchall()
     conn.close()
     return jsonify([dict(i) for i in items])
@@ -149,20 +149,38 @@ def add_menu(page_type):
     letter = data.get("letter", "").strip()
     text = data.get("text", "").strip()
     link = data.get("link", "").strip()
+    parent_id = data.get("parent_id")
     if not letter:
         return jsonify({"success": False, "message": "Поле 'Название' обязательно"})
     conn = get_db(); cur = conn.cursor()
-    next_order = cur.execute(
-        f"SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM {table}"
-    ).fetchone()["n"]
+    if parent_id is not None:
+        try:
+            parent_id = int(parent_id)
+        except (TypeError, ValueError):
+            parent_id = None
+        if parent_id is not None:
+            parent_exists = cur.execute(
+                f"SELECT id FROM {table} WHERE id = ?", (parent_id,)
+            ).fetchone()
+            if not parent_exists:
+                conn.close()
+                return jsonify({"success": False, "message": "Родительский пункт не найден"})
+    if parent_id is None:
+        next_order = cur.execute(
+            f"SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM {table} WHERE parent_id IS NULL"
+        ).fetchone()["n"]
+    else:
+        next_order = cur.execute(
+            f"SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM {table} WHERE parent_id = ?",
+            (parent_id,)).fetchone()["n"]
     try:
         cur.execute(
-            f"INSERT INTO {table} (letter, text, link, sort_order) VALUES (?, ?, ?, ?)",
-            (letter, text, link, next_order))
+            f"INSERT INTO {table} (letter, text, link, parent_id, sort_order) VALUES (?, ?, ?, ?, ?)",
+            (letter, text, link, parent_id, next_order))
         conn.commit()
         new_id = cur.lastrowid
         new_item = conn.execute(
-            f"SELECT id, letter, text, link, sort_order FROM {table} WHERE id = ?",
+            f"SELECT id, letter, text, link, parent_id, sort_order FROM {table} WHERE id = ?",
             (new_id,)).fetchone()
         conn.close()
         return jsonify({"success": True, "item": dict(new_item)})
@@ -174,33 +192,55 @@ def add_menu(page_type):
 def update_menu(page_type, item_id):
     if (r := _require_admin()): return r
     table = _menu_table(page_type)
-    data = request.get_json()
+    data = request.get_json() or {}
     letter = data.get("letter", "").strip()
-    text = data.get("text", "").strip()
-    link = data.get("link", "").strip()
     if not letter:
         return jsonify({"success": False, "message": "Поле 'Название' обязательно"})
+
+    text_provided = "text" in data
+    link_provided = "link" in data
+    text = (data.get("text") or "").strip() if text_provided else None
+    link = (data.get("link") or "").strip() if link_provided else None
+
     conn = get_db(); cur = conn.cursor()
     try:
-        cur.execute(
-            f"UPDATE {table} SET letter = ?, text = ?, link = ? WHERE id = ?",
-            (letter, text, link, item_id))
+        if text_provided and link_provided:
+            cur.execute(
+                f"UPDATE {table} SET letter = ?, text = ?, link = ? WHERE id = ?",
+                (letter, text, link, item_id))
+        elif text_provided:
+            cur.execute(
+                f"UPDATE {table} SET letter = ?, text = ? WHERE id = ?",
+                (letter, text, item_id))
+        elif link_provided:
+            cur.execute(
+                f"UPDATE {table} SET letter = ?, link = ? WHERE id = ?",
+                (letter, link, item_id))
+        else:
+            cur.execute(
+                f"UPDATE {table} SET letter = ? WHERE id = ?",
+                (letter, item_id))
+
         conn.commit()
         updated = conn.execute(
-            f"SELECT id, letter, text, link, sort_order FROM {table} WHERE id = ?",
+            f"SELECT id, letter, text, link, parent_id, sort_order FROM {table} WHERE id = ?",
             (item_id,)).fetchone()
         conn.close()
         return jsonify({"success": True, "item": dict(updated)})
     except Exception as e:
         conn.close()
         return jsonify({"success": False, "message": str(e)})
-
 @bp.route("/admin/delete_<page_type>_menu/<int:item_id>", methods=["POST"])
 def delete_menu(page_type, item_id):
     if (r := _require_admin()): return r
     table = _menu_table(page_type)
     conn = get_db(); cur = conn.cursor()
     try:
+        children = cur.execute(
+            f"SELECT id FROM {table} WHERE parent_id = ?", (item_id,)
+        ).fetchall()
+        for child in children:
+            cur.execute(f"DELETE FROM {table} WHERE id = ?", (child["id"],))
         cur.execute(f"DELETE FROM {table} WHERE id = ?", (item_id,))
         conn.commit(); conn.close()
         return jsonify({"success": True})
@@ -212,13 +252,25 @@ def delete_menu(page_type, item_id):
 def reorder_menu(page_type):
     if (r := _require_admin()): return r
     table = _menu_table(page_type)
-    ids = request.get_json().get("ids", [])
+    data = request.get_json() or {}
+    ids = data.get("ids", [])
+    parent_ids = data.get("parent_ids", {})
     if not isinstance(ids, list):
         return jsonify({"success": False, "message": "Некорректные данные"})
     conn = get_db(); cur = conn.cursor()
     try:
         for idx, item_id in enumerate(ids):
-            cur.execute(f"UPDATE {table} SET sort_order = ? WHERE id = ?", (idx, item_id))
+            pid = parent_ids.get(str(item_id))
+            if pid in ("", None):
+                pid = None
+            else:
+                try:
+                    pid = int(pid)
+                except (TypeError, ValueError):
+                    pid = None
+            cur.execute(
+                f"UPDATE {table} SET sort_order = ?, parent_id = ? WHERE id = ?",
+                (idx, pid, item_id))
         conn.commit(); conn.close()
         return jsonify({"success": True})
     except Exception as e:
@@ -712,8 +764,33 @@ def logout():
 
 @bp.route("/text_redactor")
 def text_redactor():
-    return render_template("text_redactor.html")
+    item_id = request.args.get("id", type=int)
+    page_type = request.args.get("page_type", "home")
+    is_admin = "admin_id" in session
 
+    item_html = ""
+    item_title = ""
+
+    if item_id:
+        table = _menu_table(page_type)
+        conn = get_db()
+        item = conn.execute(
+            f"SELECT id, letter, text FROM {table} WHERE id = ?", (item_id,)
+        ).fetchone()
+        conn.close()
+        if not item:
+            abort(404)
+        item_html = item["text"] or ""
+        item_title = item["letter"] or ""
+
+    return render_template(
+        "text_redactor.html",
+        initial_content=item_html,
+        initial_title=item_title,
+        item_id=item_id or 0,
+        page_type=page_type,
+        is_admin=is_admin,
+    )
 @bp.route("/upload", methods=["POST"])
 def editor_upload():
     f = request.files.get("file")

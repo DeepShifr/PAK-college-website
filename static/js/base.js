@@ -188,6 +188,76 @@
         });
     }
 
+    (function initNewYearTheme() {
+        const now = new Date();
+        const month = now.getMonth();
+        const day = now.getDate();
+
+        const isDecember = month === 11 && day >= 1;
+        const isJanuary  = month === 0  && day <= 29;
+        const isNewYearPeriod = isDecember || isJanuary;
+
+        const isDesktop = window.matchMedia("(min-width: 1024px)").matches;
+        if (!isNewYearPeriod || !isDesktop) return;
+
+        const overlay = document.createElement("div");
+        overlay.className = "ny-overlay";
+        overlay.setAttribute("aria-hidden", "true");
+
+        const colors = ["red", "yellow", "blue", "green", "pink"];
+        const garland = document.createElement("div");
+        garland.className = "ny-garland";
+
+        const strand = document.createElement("div");
+        strand.className = "ny-garland-strand";
+        strand.innerHTML =
+            '<svg viewBox="0 0 1000 30" preserveAspectRatio="none">' +
+            '<path d="M0,4 Q125,26 250,4 T500,4 T750,4 T1000,4" ' +
+            'fill="none" stroke="#1a2a3a" stroke-width="2"/>' +
+            '</svg>';
+        garland.appendChild(strand);
+
+        const bulbCount = 24;
+        for (let i = 0; i < bulbCount; i++) {
+            const t = (i + 0.5) / bulbCount;
+            const x = t * 100;
+            const y = 4 + Math.sin(t * Math.PI * 4) * 8 + 8;
+            const bulb = document.createElement("span");
+            bulb.className = "ny-bulb " + colors[i % colors.length];
+            bulb.style.left = x + "%";
+            bulb.style.top = y + "px";
+            bulb.style.animationDelay = (Math.random() * 3).toFixed(2) + "s";
+            bulb.style.animationDuration = (2.4 + Math.random() * 1.6).toFixed(2) + "s";
+            garland.appendChild(bulb);
+        }
+        overlay.appendChild(garland);
+
+        const FLAKE_COUNT = 30;
+        const symbols = ["❄", "❅", "❆", "•"];
+        for (let i = 0; i < FLAKE_COUNT; i++) {
+            const flake = document.createElement("span");
+            flake.className = "ny-snowflake";
+            flake.textContent = symbols[Math.floor(Math.random() * symbols.length)];
+
+            const size = 10 + Math.random() * 16;
+            const left = Math.random() * 100;
+            const duration = 8 + Math.random() * 12;
+            const delay = -Math.random() * 20;
+            const drift = (Math.random() * 120 - 60);
+
+            flake.style.left = left + "vw";
+            flake.style.fontSize = size + "px";
+            flake.style.animationDuration = duration + "s";
+            flake.style.animationDelay = delay + "s";
+            flake.style.setProperty("--ny-drift", drift + "px");
+            flake.style.opacity = (0.55 + Math.random() * 0.4).toFixed(2);
+
+            overlay.appendChild(flake);
+        }
+
+        document.body.appendChild(overlay);
+    })();
+
     const asciiArt = `
                                                        %=.. .-*%
                                                      %-         *

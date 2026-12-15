@@ -1,0 +1,91 @@
+.ny-overlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 99999;
+}
+
+.ny-garland {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 46px;
+    display: flex;
+    justify-content: space-around;
+    align-items: flex-start;
+}
+
+.ny-garland-strand {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 30px;
+    pointer-events: none;
+}
+
+.ny-garland-strand svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.ny-bulb {
+    position: absolute;
+    top: 18px;
+    width: 10px;
+    height: 14px;
+    border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+    transform-origin: top center;
+    animation: ny-sway 3.2s ease-in-out infinite alternate;
+    box-shadow: 0 0 8px 2px currentColor, 0 0 14px 4px currentColor;
+}
+
+.ny-bulb::before {
+    content: "";
+    position: absolute;
+    top: -4px;
+    left: 50%;
+    width: 3px;
+    height: 5px;
+    background: #2a2a2a;
+    transform: translateX(-50%);
+    border-radius: 1px;
+}
+
+.ny-bulb.red    { color: #ff3b3b; background: #ff5c5c; }
+.ny-bulb.yellow { color: #ffd93d; background: #ffe066; }
+.ny-bulb.blue   { color: #3ec6ff; background: #6fd6ff; }
+.ny-bulb.green  { color: #4dff7a; background: #7dff9c; }
+.ny-bulb.pink   { color: #ff7ad8; background: #ff9ae2; }
+
+@keyframes ny-sway {
+    0%   { transform: rotate(-4deg); }
+    100% { transform: rotate(4deg); }
+}
+
+.ny-snowflake {
+    position: absolute;
+    top: -12vh;
+    color: #7fd4ff;
+    text-shadow: 0 0 6px rgba(120, 200, 255, .9), 0 0 12px rgba(80, 170, 255, .6);
+    animation-name: ny-fall;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+    will-change: transform;
+}
+
+@keyframes ny-fall {
+    0%   { transform: translate3d(0, -12vh, 0) rotate(0deg); }
+    100% { transform: translate3d(var(--ny-drift, 30px), 112vh, 0) rotate(360deg); }
+}
+
+@media (max-width: 1023px) {
+    .ny-overlay { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ny-bulb, .ny-snowflake { animation: none !important; }
+}

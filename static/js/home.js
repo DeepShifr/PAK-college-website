@@ -112,7 +112,12 @@ function buildNewsItem(item) {
 
     var authorDisplay = window.isAdmin ? '👤 ' + escapeHtml(item.author_name || 'Администратор') + ' &nbsp;|&nbsp; ' + (item.created_date || '').slice(0, 10) : (item.created_date || '').slice(0, 10);
 
-    var actionsHtml = window.isAdmin ? '<div class="news-actions"><button class="edit-news-btn" data-id="' + item.id + '">Редактировать</button><button class="delete-news-btn" data-id="' + item.id + '">Удалить</button></div>' : '';
+    var actionsHtml = window.isAdmin ? '<div class="news-actions">' +
+        '<button class="pin-news-btn ' + (item.is_pinned ? 'pinned' : '') + '" data-id="' + item.id + '" title="' + (item.is_pinned ? 'Открепить' : 'Закрепить') + '">' +
+        '<img src="/data/pin.png" alt="Закрепить">' +
+        '</button>' +
+        '<button class="edit-news-btn" data-id="' + item.id + '">Редактировать</button>' +
+        '<button class="delete-news-btn" data-id="' + item.id + '">Удалить</button></div>' : '';
 
     wrapper.innerHTML = galleryHtml + titleLink +
         '<div class="news-content" data-fulltext="' + fullContent.replace(/"/g, '&quot;') + '">' +
@@ -135,9 +140,41 @@ function appendNewsItems(items) {
     });
     attachDeleteHandlers();
     attachEditHandlers();
+    attachPinHandlers();
     attachReadMoreHandlers();
     attachLightboxToNews();
     attachShareHandlers();
+}
+
+function attachPinHandlers() {
+    document.querySelectorAll(".pin-news-btn").forEach(function(btn) {
+        btn.removeEventListener("click", handlePinClick);
+        btn.addEventListener("click", handlePinClick);
+    });
+}
+
+async function handlePinClick(e) {
+    e.stopPropagation();
+    var btn = e.currentTarget;
+    var newsId = btn.dataset.id;
+    try {
+        var res = await fetch("/admin/news/" + newsId + "/toggle_pin", { method: "POST" });
+        var data = await res.json();
+        if (data.success) {
+            btn.classList.toggle("pinned", data.is_pinned);
+            btn.title = data.is_pinned ? "Открепить" : "Закрепить";
+            showToast(data.is_pinned ? "Новость закреплена!" : "Новость откреплена!");
+            var list = document.getElementById("newsList");
+            if (list) list.innerHTML = '<div class="empty-news">Загрузка...</div>';
+            currentOffset = 0;
+            allLoaded = false;
+            loadNews(0);
+        } else {
+            showToast("Ошибка: " + (data.error || "не удалось"));
+        }
+    } catch (err) {
+        showToast("Ошибка сети");
+    }
 }
 
 function attachDeleteHandlers() {
@@ -199,6 +236,8 @@ async function handleEditClick(e) {
             if (document.getElementById("newsMediaFile")) {
                 document.getElementById("newsMediaFile").value = "";
             }
+            var qualityToggle = document.getElementById("newsQualityToggle");
+            if (qualityToggle) qualityToggle.checked = false;
             if (news.media) {
                 var mediaUrls = news.media.split(";").filter(function(u) { return u.trim() !== ''; });
                 var container = document.getElementById("newsPreviewContainer");
@@ -688,10 +727,12 @@ if (document.getElementById("addNewsBtn")) {
     }
 
     function saveNewsDraft() {
+        var qt = document.getElementById("newsQualityToggle");
         localStorage.setItem(STORAGE_KEY, JSON.stringify({
             title: document.getElementById("newsTitle").value,
             content: document.getElementById("newsContent").value,
             date: document.getElementById("newsDate").value,
+            quality: qt ? qt.checked : false,
             hasFiles: selectedNewsFiles.length > 0
         }));
     }
@@ -739,12 +780,16 @@ if (document.getElementById("addNewsBtn")) {
     document.getElementById("newsTitle").addEventListener("input", saveNewsDraft);
     document.getElementById("newsContent").addEventListener("input", saveNewsDraft);
     document.getElementById("newsDate").addEventListener("change", saveNewsDraft);
+    var qToggle = document.getElementById("newsQualityToggle");
+    if (qToggle) qToggle.addEventListener("change", saveNewsDraft);
 
     document.getElementById("addNewsBtn").onclick = function() {
         document.getElementById("editNewsId").value = "";
         document.getElementById("newsModalTitle").textContent = "Добавить новость";
         document.getElementById("submitNews").textContent = "Добавить новость";
         document.getElementById("newsDate").value = new Date().toISOString().split('T')[0];
+        var qt = document.getElementById("newsQualityToggle");
+        if (qt) qt.checked = false;
         selectedNewsFiles = [];
         var container = document.getElementById("newsPreviewContainer");
         if (container) container.innerHTML = "";
@@ -763,6 +808,8 @@ if (document.getElementById("addNewsBtn")) {
         formData.append("title", title);
         formData.append("content", content);
         if (date) formData.append("date", date);
+        var qt = document.getElementById("newsQualityToggle");
+        formData.append("quality", qt && qt.checked ? "1" : "0");
 
         selectedNewsFiles.forEach(function(f) { formData.append("media_files", f); });
 
@@ -795,6 +842,8 @@ if (document.getElementById("addNewsBtn")) {
             document.getElementById("editNewsId").value = "";
             document.getElementById("newsModalTitle").textContent = "Добавить новость";
             document.getElementById("submitNews").textContent = "Добавить новость";
+            var qt2 = document.getElementById("newsQualityToggle");
+            if (qt2) qt2.checked = false;
             clearNewsDraft();
             syncMobilePanels();
         } else {

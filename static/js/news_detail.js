@@ -29,6 +29,24 @@ function shareNews(newsId, title) {
     }
 }
 
+function togglePin(newsId, btn) {
+    fetch("/admin/news/" + newsId + "/toggle_pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+    })
+        .then((r) => r.json())
+        .then((data) => {
+            if (data.success) {
+                btn.classList.toggle("pinned", data.is_pinned);
+                btn.title = data.is_pinned ? "Открепить" : "Закрепить";
+                showToast(data.is_pinned ? "Новость закреплена!" : "Новость откреплена!");
+            } else {
+                showToast("Ошибка: " + (data.error || "не удалось"));
+            }
+        })
+        .catch(() => showToast("Ошибка сети"));
+}
+
 function showToast(msg) {
     var toast = document.createElement("div");
     toast.style.cssText =

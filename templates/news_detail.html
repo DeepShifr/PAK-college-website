@@ -24,6 +24,18 @@
                     >{{ news.created_date[:10] if news.created_date else ''
                     }}</span
                 >
+                {% if is_admin %}
+                <button
+                    class="pin-btn-detail {% if news.is_pinned %}pinned{% endif %}"
+                    onclick="togglePin({{ news.id }}, this)"
+                    title="{% if news.is_pinned %}Открепить{% else %}Закрепить{% endif %}"
+                >
+                    <img
+                        src="/data/pin.png"
+                        alt="Закрепить"
+                    />
+                </button>
+                {% endif %}
             </div>
         </div>
         {% else %}

@@ -1826,6 +1826,48 @@ border: none;
         }
     });
 
+    editor.addEventListener('paste', function (e) {
+        e.preventDefault();
+        const cd = e.clipboardData || window.clipboardData;
+        if (!cd) return;
+        let text = cd.getData('text/plain') || '';
+        if (!text) return;
+        text = text.replace(/\r\n?/g, '\n');
+        const sel = window.getSelection();
+        let range;
+        if (sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)) {
+            range = sel.getRangeAt(0);
+        } else {
+            range = document.createRange();
+            range.selectNodeContents(editor);
+            range.collapse(false);
+        }
+        range.deleteContents();
+        const frag = document.createDocumentFragment();
+        const lines = text.split('\n');
+        for (let i = 0; i < lines.length; i++) {
+            if (i > 0) frag.appendChild(document.createElement('br'));
+            if (lines[i].length > 0) {
+                frag.appendChild(document.createTextNode(lines[i]));
+            }
+        }
+        const lastNode = frag.lastChild;
+        range.insertNode(frag);
+        if (lastNode) {
+            const after = document.createRange();
+            after.setStartAfter(lastNode);
+            after.collapse(true);
+            if (sel) {
+                sel.removeAllRanges();
+                sel.addRange(after);
+            }
+        }
+        if (!isInternalChange) {
+            scheduleSave();
+            scheduleHistoryPush();
+        }
+    });
+
     const observer = new MutationObserver(() => {
         if (selectedImage && !editor.contains(selectedImage)) deselectImage();
         if (selectedVideo && !editor.contains(selectedVideo)) deselectVideo();
@@ -2595,6 +2637,13 @@ border: none;
         return range;
     }
 
+    let dragSourceElement = null;
+    let dragSourceType = null;
+    let dragStartX = 0, dragStartY = 0;
+    let dragOffsetX = 0, dragOffsetY = 0;
+    let isDragging = false;
+    let dragGhostElement = null;
+
     function updateDropPlaceholder(range) {
         if (!dropPlaceholder) {
             dropPlaceholder = dragSourceElement.cloneNode(true);
@@ -2762,13 +2811,6 @@ border: none;
             e.preventDefault();
         }
     });
-
-    let dragSourceElement = null;
-    let dragSourceType = null;
-    let dragStartX = 0, dragStartY = 0;
-    let dragOffsetX = 0, dragOffsetY = 0;
-    let isDragging = false;
-    let dragGhostElement = null;
 
     function startInternalDrag(e, element, type) {
         dragSourceElement = element;
@@ -3187,6 +3229,10 @@ border: none;
                 apiOptions.onSave(state);
             }
         } catch (err) {
+            console.warn('[save] localStorage failed:', err && err.name, err && err.message);
+            if (err && err.name === 'QuotaExceededError') {
+                console.warn('[save] localStorage quota exceeded');
+            }
         }
     }
 
@@ -3214,6 +3260,7 @@ border: none;
                 return true;
             }
         } catch (err) {
+            console.warn('[load] localStorage failed:', err && err.name, err && err.message);
             return false;
         }
         return false;
@@ -3240,6 +3287,7 @@ border: none;
             try {
                 const state = JSON.parse(ev.target.result);
                 if (!state || typeof state.content !== 'string') {
+                    console.warn('[open-vd5] invalid file format');
                     return;
                 }
                 isInternalChange = true;
@@ -3254,7 +3302,11 @@ border: none;
                 pushHistoryState();
                 scheduleSave();
             } catch (err) {
+                console.warn('[open-vd5] read error:', err && err.message);
             }
+        };
+        reader.onerror = (err) => {
+            console.warn('[open-vd5] file read error:', err);
         };
         reader.readAsText(file);
     }
@@ -3476,11 +3528,10 @@ border: none;
         apiOptions = Object.assign({}, window.VD5_CONFIG);
     }
 
-    apiOptions.storageKey = null;
+    apiOptions.storageKey = apiOptions.storageKey || null;
     apiOptions.uploadUrl = apiOptions.uploadUrl || '/upload';
     apiOptions.onSave = function(state) {};
 
-    // Инициализация контента
     if (apiOptions.initialContent) {
         editor.innerHTML = apiOptions.initialContent;
         initializeAllVideos();

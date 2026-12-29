@@ -285,6 +285,41 @@ body {
     background: #991b1b;
 }
 
+.pin-news-btn {
+    background: #0b3b5f;
+    border: none;
+    cursor: pointer;
+    padding: 4px 6px;
+    border-radius: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+}
+.pin-news-btn:hover {
+    background: #1e6a8f;
+}
+.pin-news-btn img {
+    width: 16px;
+    height: 16px;
+    object-fit: contain;
+    opacity: 0.85;
+    transition: opacity 0.2s, transform 0.15s;
+}
+.pin-news-btn.pinned {
+    background: #b91c1c;
+}
+.pin-news-btn.pinned:hover {
+    background: #991b1b;
+}
+.pin-news-btn.pinned img {
+    opacity: 1;
+    transform: rotate(-45deg);
+}
+.pin-news-btn:hover img {
+    opacity: 1;
+}
+
 .empty-news {
     padding: 60px 24px;
     text-align: center;
@@ -952,4 +987,65 @@ body {
     .news-section {
         display: block !important;
     }
+}
+.quality-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin: 16px 0 4px;
+}
+
+.quality-toggle-label {
+    font-size: 0.9rem;
+    color: #1e2f3e;
+    font-weight: 500;
+    user-select: none;
+}
+
+.quality-switch {
+    position: relative;
+    display: inline-block;
+    width: 48px;
+    height: 26px;
+    flex-shrink: 0;
+}
+
+.quality-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.quality-slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: #0b3b5f;
+    border-radius: 26px;
+    transition: background 0.25s;
+}
+
+.quality-slider::before {
+    content: "";
+    position: absolute;
+    height: 20px;
+    width: 20px;
+    left: 3px;
+    top: 3px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform 0.25s;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+.quality-switch input:checked + .quality-slider {
+    background: #b91c1c;
+}
+
+.quality-switch input:checked + .quality-slider::before {
+    transform: translateX(22px);
 }

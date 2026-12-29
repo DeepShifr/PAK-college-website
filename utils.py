@@ -80,13 +80,14 @@ def detect_browser(ua):
         return 'Opera'
     return 'Other'
 
-def save_uploaded_file(file, upload_folder):
-    """Сохранить файл, сжать если картинка. Возвращает (url, filepath)."""
+def save_uploaded_file(file, upload_folder, optimize=True):
+    """Сохранить файл, сжать если картинка и optimize=True. Возвращает (url, filepath)."""
     filename = secure_filename(file.filename)
     name, ext = os.path.splitext(filename)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     new_filename = f"{name}_{timestamp}{ext}"
     filepath = os.path.join(upload_folder, new_filename)
     file.save(filepath)
-    compress_image(filepath)
+    if optimize:
+        compress_image(filepath)
     return f"/static/uploads/{new_filename}", filepath

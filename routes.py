@@ -325,6 +325,7 @@ def add_news():
     title = request.form.get("title", "").strip()
     content = request.form.get("content", "").strip()
     date_str = request.form.get("date", "").strip()
+    optimize = request.form.get("quality", "0") != "1"
     if not title or not content:
         return jsonify({"success": False, "message": "Заполните заголовок и содержание"})
     created_date = f"{date_str} 00:00:00" if date_str else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -335,7 +336,7 @@ def add_news():
             continue
         if not allowed_file(file.filename):
             return jsonify({"success": False, "message": "Неподдерживаемый формат файла"})
-        url, _ = save_uploaded_file(file, UPLOAD_FOLDER)
+        url, _ = save_uploaded_file(file, UPLOAD_FOLDER, optimize=optimize)
         media_urls.append(url)
 
     conn = get_db(); cur = conn.cursor()
@@ -372,6 +373,7 @@ def edit_news(news_id):
     title = request.form.get("title", "").strip()
     content = request.form.get("content", "").strip()
     date_str = request.form.get("date", "").strip()
+    optimize = request.form.get("quality", "0") != "1"
     if not title or not content:
         return jsonify({"success": False, "message": "Заполните заголовок и содержание"})
     created_date = f"{date_str} 00:00:00" if date_str else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -384,7 +386,7 @@ def edit_news(news_id):
             continue
         if not allowed_file(file.filename):
             return jsonify({"success": False, "message": "Неподдерживаемый формат файла"})
-        url, _ = save_uploaded_file(file, UPLOAD_FOLDER)
+        url, _ = save_uploaded_file(file, UPLOAD_FOLDER, optimize=optimize)
         media_urls.append(url)
 
     conn = get_db(); cur = conn.cursor()
@@ -415,6 +417,24 @@ def delete_news(news_id):
         conn.close()
         return jsonify({"success": False, "message": str(e)})
 
+@bp.route("/admin/news/<int:news_id>/toggle_pin", methods=["POST"])
+def toggle_pin_news(news_id):
+    if (r := _require_admin()): return r
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT is_pinned FROM news WHERE id = ?", (news_id,)).fetchone()
+        if not row:
+            conn.close()
+            return jsonify({"success": False, "error": "Новость не найдена"})
+        new_val = 0 if row["is_pinned"] else 1
+        conn.execute("UPDATE news SET is_pinned = ? WHERE id = ?", (new_val, news_id))
+        conn.commit()
+        conn.close()
+        return jsonify({"success": True, "is_pinned": bool(new_val)})
+    except Exception as e:
+        conn.close()
+        return jsonify({"success": False, "error": str(e)})
+
 @bp.route("/api/news")
 def api_news():
     offset = request.args.get("offset", 0, type=int)
@@ -429,7 +449,7 @@ def api_news():
     news = conn.execute(
         f"""SELECT news.*, admins.full_name as author_name
             FROM news LEFT JOIN admins ON news.admin_id = admins.id
-            {where} ORDER BY news.created_date DESC, news.id DESC
+            {where} ORDER BY news.is_pinned DESC, news.created_date DESC, news.id DESC
             LIMIT ? OFFSET ?""", params + [limit, offset]).fetchall()
     conn.close()
     return jsonify({"success": True, "total": total, "news": [dict(n) for n in news]})
@@ -830,7 +850,7 @@ def home():
     news = conn.execute(
         """SELECT news.*, admins.full_name as author_name
            FROM news LEFT JOIN admins ON news.admin_id = admins.id
-           ORDER BY news.created_date DESC, news.id DESC LIMIT 10""").fetchall()
+           ORDER BY news.is_pinned DESC, news.created_date DESC, news.id DESC LIMIT 10""").fetchall()
     right_ads = conn.execute("SELECT * FROM right_ads ORDER BY sort_order").fetchall()
     conn.close()
 

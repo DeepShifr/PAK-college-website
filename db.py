@@ -29,6 +29,7 @@ def init_db():
             letter TEXT NOT NULL,
             text TEXT,
             link TEXT,
+            parent_id INTEGER,
             sort_order INTEGER DEFAULT 0)""")
     c.execute("""CREATE TABLE IF NOT EXISTS news (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,7 +37,8 @@ def init_db():
         content TEXT NOT NULL,
         media TEXT,
         created_date TEXT DEFAULT CURRENT_TIMESTAMP,
-        admin_id INTEGER REFERENCES admins(id))""")
+        admin_id INTEGER REFERENCES admins(id),
+        is_pinned INTEGER DEFAULT 0)""")
     c.execute("""CREATE TABLE IF NOT EXISTS right_ads (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         media TEXT,
@@ -58,16 +60,24 @@ def migrate_db():
             c.execute("UPDATE admins SET level = 5 WHERE level IS NULL")
 
         c.execute("PRAGMA table_info(news)")
-        if "admin_id" not in [col[1] for col in c.fetchall()]:
+        news_cols = [col[1] for col in c.fetchall()]
+        if "admin_id" not in news_cols:
             c.execute("ALTER TABLE news ADD COLUMN admin_id INTEGER REFERENCES admins(id)")
-
-        c.execute("PRAGMA table_info(left_menu_items)")
-        if "text" not in [col[1] for col in c.fetchall()]:
-            c.execute("ALTER TABLE left_menu_items ADD COLUMN text TEXT DEFAULT ''")
+        if "is_pinned" not in news_cols:
+            c.execute("ALTER TABLE news ADD COLUMN is_pinned INTEGER DEFAULT 0")
 
         c.execute("PRAGMA table_info(right_ads)")
         if "html_content" not in [col[1] for col in c.fetchall()]:
             c.execute("ALTER TABLE right_ads ADD COLUMN html_content TEXT DEFAULT ''")
+
+        for tbl in ("left_menu_items", "abiturient_menu_items", "students_menu_items",
+                    "parents_menu_items", "staff_menu_items"):
+            c.execute(f"PRAGMA table_info({tbl})")
+            cols = [col[1] for col in c.fetchall()]
+            if "text" not in cols:
+                c.execute(f"ALTER TABLE {tbl} ADD COLUMN text TEXT DEFAULT ''")
+            if "parent_id" not in cols:
+                c.execute(f"ALTER TABLE {tbl} ADD COLUMN parent_id INTEGER DEFAULT NULL")
 
         conn.commit()
     except Exception as e:
